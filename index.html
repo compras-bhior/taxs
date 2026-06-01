@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TxtTask - Minimalist Todo</title>
+    <style>
+        /* --- VARIABLES Y TEMAS --- */
+        :root {
+            --bg: #ffffff;
+            --text: #1a1a1a;
+            --text-muted: #707070;
+            --border: #e5e5e5;
+            --accent-link: #0066cc;
+            --bg-item: #f9f9f9;
+            --tag-hash: #8844ff;
+            --tag-cat: #00aa77;
+            --overlay-bg: rgba(255, 255, 255, 0.95);
+        }
+
+        [data-theme="dark"] {
+            --bg: #0a0a0a;
+            --text: #e0e0e0;
+            --text-muted: #888888;
+            --border: #222222;
+            --accent-link: #4da6ff;
+            --bg-item: #121212;
+            --overlay-bg: rgba(10, 10, 10, 0.95);
+        }
+
+        /* --- ESTILOS BASE (RESPONSIVE) --- */
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: monospace; }
+        body { background-color: var(--bg); color: var(--text); padding: 20px; display: flex; justify-content: center; transition: background 0.2s, color 0.2s; }
+        .container { width: 100%; max-width: 650px; }
+
+        /* --- CABECERA --- */
+        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; border-bottom: 1px dashed var(--border); padding-bottom: 10px; }
+        .nav-buttons { display: flex; gap: 8px; }
+        .theme-toggle, .data-btn { background: none; border: 1px solid var(--border); color: var(--text); padding: 5px 10px; cursor: pointer; font-size: 0.8rem; }
+        .data-btn:hover, .theme-toggle:hover { background: var(--bg-item); }
+
+        /* --- SECCIÓN DE IMPORTAR/EXPORTAR --- */
+        .data-section { display: none; background: var(--bg-item); border: 1px solid var(--border); padding: 15px; margin-bottom: 20px; gap: 10px; flex-direction: column; }
+        .data-section-title { font-weight: bold; margin-bottom: 5px; font-size: 0.9rem; }
+        .data-actions-row { display: flex; gap: 10px; flex-wrap: wrap; }
+        #import-file { display: none; }
+
+        /* --- FORMULARIO DE ENTRADA --- */
+        .input-section { display: flex; flex-direction: column; gap: 10px; margin-bottom: 25px; }
+        .main-input { width: 100%; background: none; border: 1px solid var(--border); color: var(--text); padding: 12px; font-size: 1rem; }
+        .main-input:focus { outline: 1px solid var(--text-muted); }
+        .meta-inputs { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+        .file-label { cursor: pointer; border: 1px dashed var(--border); padding: 5px 10px; font-size: 0.8rem; }
+        .file-label:hover { background: var(--bg-item); }
+        #file-input { display: none; }
+        .btn-add { background: var(--text); color: var(--bg); border: none; padding: 6px 15px; cursor: pointer; font-weight: bold; }
+        #preview-container { display: flex; align-items: center; gap: 5px; }
+        #preview-container img { max-width: 40px; max-height: 40px; border: 1px solid var(--border); }
+
+        /* --- SUGERENCIAS INTELIGENTES --- */
+        .suggestions-container { display: flex; gap: 6px; flex-wrap: wrap; font-size: 0.8rem; color: var(--text-muted); margin-top: -5px; margin-bottom: 5px; min-height: 20px; }
+        .sug-btn { background: none; border: 1px solid var(--border); color: var(--text-muted); padding: 2px 6px; cursor: pointer; }
+        .sug-btn:hover { color: var(--text); border-color: var(--text-muted); }
+
+        /* --- SISTEMA DE FILTROS --- */
+        .filter-section { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 15px; }
+        .filter-input { background: none; border: 1px solid var(--border); color: var(--text); padding: 5px 8px; font-size: 0.85rem; flex-grow: 1; min-width: 150px; }
+        .filter-select { background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 5px; font-size: 0.85rem; font-family: monospace; cursor: pointer; }
+        .filter-btn { background: none; border: 1px solid var(--border); color: var(--text); padding: 5px 10px; cursor: pointer; font-size: 0.85rem; }
+        .filter-btn:hover { background: var(--bg-item); }
+
+        /* --- LISTA DE TAREAS --- */
+        .task-list { display: flex; flex-direction: column; gap: 15px; }
+        .task-item { background: var(--bg-item); border: 1px solid var(--border); padding: 15px; display: flex; flex-direction: column; gap: 8px; position: relative; }
+        
+        /* Variaciones de Estado Visual */
+        .task-item.state-completed { opacity: 0.5; }
+        .task-item.state-completed .task-text { text-decoration: line-through; }
+        .task-item.state-processing { border-left: 3px solid var(--text-muted); }
+        
+        .task-header { display: flex; align-items: flex-start; gap: 12px; }
+        .status-badge { background: none; border: 1px solid var(--border); color: var(--text); font-size: 0.75rem; padding: 2px 6px; cursor: pointer; font-weight: bold; min-width: 95px; text-align: center; }
+        .task-text { flex-grow: 1; word-break: break-word; white-space: pre-wrap; padding-top: 2px; }
+        
+        /* Badges de texto */
+        .hashtag { color: var(--tag-hash); cursor: pointer; }
+        .category { color: var(--tag-cat); cursor: pointer; }
+        .hashtag:hover, .category:hover { text-decoration: underline; }
+
+        /* Detalles adjuntos */
+        .task-details { font-size: 0.85rem; color: var(--text-muted); padding-left: 0px; display: flex; flex-direction: column; gap: 6px; }
+        .task-notes { border-left: 2px solid var(--border); padding-left: 8px; font-style: italic; white-space: pre-wrap; margin-top: 4px; color: var(--text); }
+        .task-notes a { color: var(--accent-link); text-decoration: underline; }
+        
+        /* Miniatura de imagen */
+        .task-img { max-width: 100%; max-height: 180px; object-fit: contain; border: 1px solid var(--border); margin-top: 8px; align-self: flex-start; cursor: zoom-in; transition: opacity 0.2s; }
+        .task-img:hover { opacity: 0.85; }
+
+        /* Acciones */
+        .task-actions { display: flex; gap: 10px; margin-top: 5px; font-size: 0.8rem; }
+        .action-btn { background: none; border: none; color: var(--text-muted); cursor: pointer; text-decoration: underline; }
+        .action-btn:hover { color: var(--text); }
+
+        /* Modo Edición Rápida */
+        .edit-area { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--text-muted); padding: 8px; font-family: monospace; margin-bottom: 5px; }
+
+        /* --- VISUALIZADOR DE FOTOS (LIGHTBOX MODAL) --- */
+        .lightbox { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: var(--overlay-bg); z-index: 1000; justify-content: center; align-items: center; cursor: zoom-out; }
+        .lightbox img { max-width: 90%; max-height: 90%; object-fit: contain; border: 1px solid var(--border); box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+    </style>
+</head>
+<body data-theme="dark">
+
+<div class="container">
+    <header>
+        <h1>TXT.TASK</h1>
+        <div class="nav-buttons">
+            <button class="data-btn" onclick="toggleDataSection()">💾 DATOS</button>
+            <button class="theme-toggle" onclick="toggleTheme()">🌓 TEMA</button>
+        </div>
+    </header>
+
+    <!-- Sección de gestión de copias de seguridad -->
+    <div id="data-section" class="data-section">
+        <div class="data-section-title">// GESTIÓN DE COPIAS DE SEGURIDAD (JSON)</div>
+        <div class="data-actions-row">
+            <button class="data-btn" onclick="exportData()">⬇️ Exportar JSON</button>
+            <label class="data-btn" style="cursor:pointer;">
+                ⬆️ Importar JSON
+                <input type="file" id="import-file" accept=".json" onchange="importData(this)">
+            </label>
+            <button class="data-btn" style="color: #ff4444; border-color: #ff4444;" onclick="clearAllData()">⚠️ Resetear App</button>
+        </div>
+    </div>
+
+    <!-- Sección de entrada -->
+    <div class="input-section">
+        <textarea id="task-input" class="main-input" rows="2" placeholder="Nueva tarea... Usa #etiqueta y @contexto para clasificar."></textarea>
+        
+        <div id="suggestions" class="suggestions-container"></div>
+        
+        <textarea id="notes-input" class="main-input" rows="1" placeholder="// Notas o enlaces (ej: https://google.com)"></textarea>
+        
+        <div class="meta-inputs">
+            <label class="file-label">
+                📎 Adjuntar Foto
+                <input type="file" id="file-input" accept="image/*" onchange="handleFileSelect(this)">
+            </label>
+            <div id="preview-container"></div>
+            <button class="btn-add" onclick="addTask()">+ AÑADIR</button>
+        </div>
+    </div>
+
+    <!-- Barra de Filtros Inteligentes -->
+    <div class="filter-section">
+        <input type="text" id="filter-search" class="filter-input" placeholder="🔍 Buscar texto, #etiqueta o @contexto..." oninput="renderTasks()">
+        
+        <select id="filter-state" class="filter-select" onchange="renderTasks()">
+            <option value="all">Estado: Todos</option>
+            <option value="pending">Pendientes</option>
+            <option value="processing">En Proceso</option>
+            <option value="completed">Completadas</option>
+        </select>
+
+        <select id="filter-date" class="filter-select" onchange="renderTasks()">
+            <option value="all">Fecha: Todas</option>
+            <option value="today">Hoy</option>
+            <option value="week">Esta semana</option>
+            <option value="month">Este mes</option>
+        </select>
+
+        <button id="sort-order-btn" class="filter-btn" onclick="toggleSortOrder()">⬇&nbsp;Recientes</button>
+    </div>
+
+    <!-- Lista donde se renderizan las tareas -->
+    <div id="task-list" class="task-list"></div>
+</div>
+
+<!-- Estructura del Visualizador Ampliado (Lightbox) -->
+<div id="lightbox" class="lightbox" onclick="closeLightbox()">
+    <img id="lightbox-img" src="" alt="Imagen ampliada">
+</div>
+
+<script>
+    // --- ESTADO DE LA APLICACIÓN CON PROTECCIÓN ---
+    let tasks = [];
+    try {
+        const localTasks = localStorage.getItem('tasks');
+        tasks = localTasks ? JSON.parse(localTasks) : [];
+        if (!Array.isArray(tasks)) tasks = [];
+    } catch (e) {
+        console.error("Error cargando LocalStorage, reiniciando lista temporal.", e);
+        tasks = [];
+    }
+
+    let currentImgBase64 = "";
+    let sortNewestFirst = true;
+
+    // --- MANEJO DE IMÁGENES ---
+    function handleFileSelect(input) {
+        const file = input.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                currentImgBase64 = e.target.result;
+                document.getElementById('preview-container').innerHTML = `<img src="${currentImgBase64}"> <span style="cursor:pointer; font-size:0.8rem;" onclick="clearPreview()">[X]</span>`;
+            }
+            reader.readAsDataURL(file);
+        }
+    }
+
+    function clearPreview() {
+        currentImgBase64 = "";
+        document.getElementById('preview-container').innerHTML = "";
+        document.getElementById('file-input').value = "";
+    }
+
+    function openLightbox(src) {
+        const lightbox = document.getElementById('lightbox');
+        const lightboxImg = document.getElementById('lightbox-img');
+        lightboxImg.src = src;
+        lightbox.style.display = 'flex';
+    }
+
+    function closeLightbox() {
+        document.getElementById('lightbox').style.display = 'none';
+        document.getElementById('lightbox-img').src = "";
+    }
+
+    window.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') closeLightbox();
+    });
+
+    // --- PROCESADOR DE TEXTO (PARSER Y FORMATO) ---
+    function parseTaskText(text) {
+        const hashtags = (text.match(/#\w+/g) || []).map(h => h.toLowerCase());
+        const categories = (text.match(/@\w+/g) || []).map(c => c.toLowerCase());
+        return { hashtags, categories };
+    }
+
+    function renderFormattedText(text) {
+        if(!text) return "";
+        let html = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        html = html.replace(/(#\w+)/g, '<span class="hashtag" onclick="setSearchFilter(\'$1\')">$1</span>');
+        html = html.replace(/(@\w+)/g, '<span class="category" onclick="setSearchFilter(\'$1\')">$1</span>');
+        return html;
+    }
+
+    function renderNotesWithLinks(text) {
+        if (!text) return "";
+        let html = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        const urlRegex = /(https?:\/\/[^\s]+|www\.[^\s]+)/g;
+        return html.replace(urlRegex, function(url) {
+            let hyperlink = url;
+            if (!hyperlink.match(/^https?:\/\//i)) {
+                hyperlink = 'http://' + hyperlink;
+            }
+            return `<a href="${hyperlink}" target="_blank" rel="noopener noreferrer">${url}</a>`;
+        });
+    }
+
+    function setSearchFilter(value) {
+        document.getElementById('filter-search').value = value;
+        renderTasks();
+    }
+
+    function toggleSortOrder() {
+        sortNewestFirst = !sortNewestFirst;
+        document.getElementById('sort-order-btn').innerHTML = sortNewestFirst ? "⬇&nbsp;Recientes" : "⬆&nbsp;Antiguas";
+        renderTasks();
+    }
+
+    // --- AUTOCOMPLETADO DE SUGERENCIAS ---
+    document.getElementById('task-input').addEventListener('input', function() {
+        const text = this.value;
+        const container = document.getElementById('suggestions');
+        container.innerHTML = "";
+
+        const words = text.split(/\s+/);
+        const lastWord = words[words.length - 1];
+        if (!lastWord) return;
+
+        const savedHashtags = new Set();
+        const savedCategories = new Set();
+        tasks.forEach(t => {
+            if (t && t.hashtags) t.hashtags.forEach(h => savedHashtags.add(h));
+            if (t && t.categories) t.categories.forEach(c => savedCategories.add(c));
+        });
+
+        if (lastWord.startsWith('#')) {
+            const matches = Array.from(savedHashtags).filter(h => h.includes(lastWord.toLowerCase()) && h !== lastWord.toLowerCase());
+            renderButtons(matches, lastWord);
+        } else if (lastWord.startsWith('@')) {
+            const matches = Array.from(savedCategories).filter(c => c.includes(lastWord.toLowerCase()) && c !== lastWord.toLowerCase());
+            renderButtons(matches, lastWord);
+        }
+    });
+
+    function renderButtons(matches, lastWord) {
+        const container = document.getElementById('suggestions');
+        if (matches.length === 0) return;
+        container.innerHTML = `<span>Sugerencias:</span>`;
+        matches.slice(0, 5).forEach(match => {
+            const btn = document.createElement('button');
+            btn.className = 'sug-btn';
+            btn.innerText = match;
+            btn.onclick = () => {
+                const input = document.getElementById('task-input');
+                const lastIndex = input.value.lastIndexOf(lastWord);
+                if (lastIndex !== -1) {
+                    input.value = input.value.substring(0, lastIndex) + match + " ";
+                }
+                container.innerHTML = "";
+                input.focus();
+            };
+            container.appendChild(btn);
+        });
+    }
+
+    // --- ACCIONES CRUD Y ESTADOS ---
+    function addTask() {
+        const textInput = document.getElementById('task-input').value.trim();
+        const notesInput = document.getElementById('notes-input').value.trim();
+        if (!textInput) return;
+
+        const parsed = parseTaskText(textInput);
+        const newTask = {
+            id: Date.now().toString(),
+            text: textInput,
+            notes: notesInput,
+            hashtags: parsed.hashtags,
+            categories: parsed.categories,
+            image: currentImgBase64,
+            dateCreated: new Date().toISOString(), 
+            state: 'pending'
+        };
+
+        tasks.unshift(newTask);
+        saveAndRender();
+        
+        document.getElementById('task-input').value = "";
+        document.getElementById('notes-input').value = "";
+        document.getElementById('suggestions').innerHTML = "";
+        clearPreview();
+    }
+
+    function cycleState(id) {
+        tasks = tasks.map(t => {
+            if (t && t.id === id) {
+                let nextState = 'pending';
+                if (t.state === 'pending') nextState = 'processing';
+                else if (t.state === 'processing') nextState = 'completed';
+                return { ...t, state: nextState };
+            }
+            return t;
+        });
+        saveAndRender();
+    }
+
+    function startEdit(id) {
+        const itemDiv = document.getElementById(`task-${id}`);
+        const task = tasks.find(t => t && t.id === id);
+        if(!task) return;
+        
+        itemDiv.innerHTML = `
+            <textarea id="edit-text-${id}" class="edit-area" rows="2">${task.text}</textarea>
+            <textarea id="edit-notes-${id}" class="edit-area" rows="2" placeholder="Notas...">${task.notes || ''}</textarea>
+            <div class="task-actions">
+                <button class="action-btn" onclick="saveEdit('${id}')">[Guardar]</button>
+                <button class="action-btn" onclick="renderTasks()">[Cancelar]</button>
+            </div>
+        `;
+    }
+
+    function saveEdit(id) {
+        const newText = document.getElementById(`edit-text-${id}`).value.trim();
+        const newNotes = document.getElementById(`edit-notes-${id}`).value.trim();
+        if (!newText) return;
+
+        const parsed = parseTaskText(newText);
+        tasks = tasks.map(t => (t && t.id === id) ? { 
+            ...t, 
+            text: newText, 
+            notes: newNotes,
+            hashtags: parsed.hashtags,
+            categories: parsed.categories
+        } : t);
+
+        saveAndRender();
+    }
+
+    // Función de emergencia por si el localStorage de tu navegador está bloqueado/lleno
+    function clearAllData() {
+        if(confirm("¿Seguro que quieres borrar absolutamente todas las tareas y limpiar la app?")) {
+            localStorage.clear();
+            tasks = [];
+            saveAndRender();
+        }
+    }
+
+    function deleteTask(id) {
+        if(confirm("¿Borrar esta tarea?")) {
+            tasks = tasks.filter(t => t && t.id !== id);
+            saveAndRender();
+        }
+    }
+
+    // --- FILTRADO ---
+    function getFilteredTasks() {
+        const searchQuery = document.getElementById('filter-search').value.trim().toLowerCase();
+        const stateFilter = document.getElementById('filter-state').value;
+        const dateFilter = document.getElementById('filter-date').value;
+
+        let result = tasks.filter(t => t !== null && t !== undefined);
+
+        if (searchQuery) {
+            result = result.filter(t => 
+                (t.text && t.text.toLowerCase().includes(searchQuery)) || 
+                (t.notes && t.notes.toLowerCase().includes(searchQuery))
+            );
+        }
+
+        if (stateFilter !== "all") {
+            result = result.filter(t => t.state === stateFilter);
+        }
+
+        if (dateFilter !== "all") {
+            const now = new Date();
+            result = result.filter(t => {
+                if(!t.dateCreated) return false;
+                const taskDate = new Date(t.dateCreated);
+                const diffTime = Math.abs(now - taskDate);
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+                if (dateFilter === "today") return taskDate.toDateString() === now.toDateString();
+                if (dateFilter === "week") return diffDays <= 7;
+                if (dateFilter === "month") return diffDays <= 30;
+                return true;
+            });
+        }
+
+        result.sort((a, b) => {
+            const dateA = a.dateCreated ? new Date(a.dateCreated) : 0;
+            const dateB = b.dateCreated ? new Date(b.dateCreated) : 0;
+            return sortNewestFirst ? dateB - dateA : dateA - dateB;
+        });
+
+        return result;
+    }
+
+    // --- PERSISTENCIA Y RENDER ---
+    function saveAndRender() {
+        try {
+            localStorage.setItem('tasks', JSON.stringify(tasks));
+        } catch(e) {
+            console.error("El almacenamiento local está lleno o deshabilitado.");
+        }
+        renderTasks();
+    }
+
+    function renderTasks() {
+        const listContainer = document.getElementById('task-list');
+        if(!listContainer) return;
+        
+        listContainer.innerHTML = "";
+        const filtered = getFilteredTasks();
+
+        if (filtered.length === 0) {
+            listContainer.innerHTML = `<p style="color: var(--text-muted); text-align: center; margin-top: 20px;">Sin registros para esta selección.</p>`;
+            return;
+        }
+
+        const stateLabels = { 'pending': '[Pendiente]', 'processing': '[En Proceso]', 'completed': '[Completada]' };
+
+        filtered.forEach(task => {
+            const item = document.createElement('div');
+            item.className = `task-item state-${task.state || 'pending'}`;
+            item.id = `task-${task.id}`;
+
+            let formattedDate = "---";
+            if(task.dateCreated) {
+                const d = new Date(task.dateCreated);
+                if(!isNaN(d.getTime())) {
+                    formattedDate = `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`;
+                }
+            }
+
+            item.innerHTML = `
+                <div class="task-header">
+                    <button class="status-badge" onclick="cycleState('${task.id}')">${stateLabels[task.state || 'pending']}</button>
+                    <div class="task-text">${renderFormattedText(task.text)}</div>
+                </div>
+                <div class="task-details" style="padding-left: 107px;">
+                    <div style="color: var(--text-muted); font-size: 0.75rem;">📅 ${formattedDate}</div>
+                    ${task.notes ? `<div class="task-notes">${renderNotesWithLinks(task.notes)}</div>` : ''}
+                    ${task.image ? `<img src="${task.image}" class="task-img" onclick="openLightbox('${task.image}')">` : ''}
+                    <div class="task-actions">
+                        <button class="action-btn" onclick="startEdit('${task.id}')">[📝 Editar]</button>
+                        <button class="action-btn" onclick="deleteTask('${task.id}')">[❌ Borrar]</button>
+                    </div>
+                </div>
+            `;
+            listContainer.appendChild(item);
+        });
+    }
+
+    // --- COPIAS DE SEGURIDAD Y CONFIGURACIÓN ---
+    function toggleDataSection() {
+        const section = document.getElementById('data-section');
+        section.style.display = (section.style.display === 'flex') ? 'none' : 'flex';
+    }
+
+    function exportData() {
+        if (tasks.length === 0) return alert("Nada que exportar.");
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(tasks, null, 2));
+        const anchor = document.createElement('a');
+        anchor.setAttribute("href", dataStr);
+        anchor.setAttribute("download", `txttask_backup_${new Date().toISOString().split('T')[0]}.json`);
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+    }
+
+    function importData(input) {
+        const file = input.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const imported = JSON.parse(e.target.result);
+                if (Array.isArray(imported)) {
+                    if (confirm(`¿Importar ${imported.length} tareas?`)) {
+                        const currentIds = new Set(tasks.map(t => t && t.id));
+                        imported.forEach(t => { 
+                            if (t && !currentIds.has(t.id)) {
+                                if(!t.state) t.state = t.completed ? 'completed' : 'pending';
+                                tasks.push(t); 
+                            }
+                        });
+                        saveAndRender();
+                        toggleDataSection();
+                    }
+                }
+            } catch (err) { alert("JSON inválido."); }
+        };
+        reader.readAsText(file);
+        input.value = "";
+    }
+
+    function toggleTheme() {
+        const body = document.body;
+        const newTheme = body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        body.setAttribute('data-theme', newTheme);
+        localStorage.setItem('theme', newTheme);
+    }
+
+    // Inicialización al cargar la ventana
+    window.onload = function() {
+        try {
+            document.body.setAttribute('data-theme', localStorage.getItem('theme') || 'dark');
+        } catch(_) {}
+        renderTasks();
+    }
+</script>
+</body>
+</html>
